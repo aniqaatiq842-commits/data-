@@ -21,8 +21,8 @@ st.set_page_config(
 
 BASE = Path(__file__).resolve().parent
 
-M2_FILE = BASE / "Member2_Banking_Data_Analytics_2025.xlsx"
-M3_FILE = BASE / "Member3_Banking_Analysis_2025.xlsx"
+SOURCE_FILENAME = "Member2_Banking_Data_Analytics_2025.xlsx"
+ANALYSIS_FILENAME = "Member3_Banking_Analysis_2025.xlsx"
 
 
 # =========================================================
@@ -108,11 +108,32 @@ def read_excel(data):
     )
 
 
-def load_file(uploaded, path):
+def locate_workbook(filename):
+    """Find a workbook in the app folder or any repository subfolder."""
+    direct_path = BASE / filename
+    if direct_path.is_file():
+        return direct_path
+
+    # Streamlit Cloud runs on a case-sensitive filesystem, so compare
+    # filenames without relying on capitalization.
+    for candidate in BASE.rglob("*"):
+        if not candidate.is_file():
+            continue
+        if ".git" in candidate.parts or ".venv" in candidate.parts:
+            continue
+        if candidate.name.lower() == filename.lower():
+            return candidate
+
+    return None
+
+
+def load_file(uploaded, filename):
+    """Prefer a manual upload; otherwise load the workbook from GitHub."""
     if uploaded is not None:
         return read_excel(uploaded.getvalue())
 
-    if path.exists():
+    path = locate_workbook(filename)
+    if path is not None:
         return read_excel(path.read_bytes())
 
     return {}
@@ -125,25 +146,36 @@ st.sidebar.divider()
 
 st.sidebar.subheader("Data Workbooks")
 
-m2_upload = st.sidebar.file_uploader(
-    "Member 2 Excel Workbook",
+source_upload = st.sidebar.file_uploader(
+    "Source Data Workbook",
     type=["xlsx"]
 )
 
-m3_upload = st.sidebar.file_uploader(
-    "Member 3 Excel Workbook",
+analysis_upload = st.sidebar.file_uploader(
+    "Analysis Results Workbook",
     type=["xlsx"]
 )
 
-m2 = load_file(m2_upload, M2_FILE)
-m3 = load_file(m3_upload, M3_FILE)
+source_data = load_file(source_upload, SOURCE_FILENAME)
+analysis_data = load_file(analysis_upload, ANALYSIS_FILENAME)
+
+if source_data:
+    st.sidebar.success("Source data loaded")
+else:
+    st.sidebar.error("Source data workbook not found")
+
+if analysis_data:
+    st.sidebar.success("Analysis results loaded")
+else:
+    st.sidebar.error("Analysis workbook not found")
 
 
-if not m2 and not m3:
+if not source_data and not analysis_data:
     st.title("Banking Analytics Dashboard")
     st.error(
-        "Excel workbooks not found. Place both workbooks "
-        "in the same folder as app.py or upload them in the sidebar."
+        "No project workbooks were found. Add the Excel files to this "
+        "GitHub repository (beside app.py or in a subfolder), or upload "
+        "them using the sidebar."
     )
     st.stop()
 
@@ -174,20 +206,20 @@ def sheet(book, name):
     return df
 
 
-hbl_fin = sheet(m2, "HBL Clean Financial")
-hbl_digital = sheet(m2, "HBL Clean Digital")
+hbl_fin = sheet(source_data, "HBL Clean Financial")
+hbl_digital = sheet(source_data, "HBL Clean Digital")
 
-sbp_sector = sheet(m2, "SBP Sector Clean")
-sbp_payments = sheet(m2, "SBP Digital Payments")
-sbp_branchless = sheet(m2, "SBP Branchless 2025")
-sbp_users = sheet(m2, "SBP Digital Users")
+sbp_sector = sheet(source_data, "SBP Sector Clean")
+sbp_payments = sheet(source_data, "SBP Digital Payments")
+sbp_branchless = sheet(source_data, "SBP Branchless 2025")
+sbp_users = sheet(source_data, "SBP Digital Users")
 
-hbl_kpis = sheet(m3, "HBL KPI Calculations")
-hbl_channels = sheet(m3, "HBL Digital Channels")
-sbp_analysis = sheet(m3, "SBP Payment Analysis")
-branch_analysis = sheet(m3, "Branchless Banking")
-findings = sheet(m3, "Findings & Limitations")
-summary = sheet(m3, "Analysis Summary")
+hbl_kpis = sheet(analysis_data, "HBL KPI Calculations")
+hbl_channels = sheet(analysis_data, "HBL Digital Channels")
+sbp_analysis = sheet(analysis_data, "SBP Payment Analysis")
+branch_analysis = sheet(analysis_data, "Branchless Banking")
+findings = sheet(analysis_data, "Findings & Limitations")
+summary = sheet(analysis_data, "Analysis Summary")
 
 
 # =========================================================
@@ -1183,7 +1215,7 @@ elif page == "Key Findings & Limitations":
 
     st.subheader("Source Register")
 
-    show_table(sheet(m2, "Source Register"))
+    show_table(sheet(source_data, "Source Register"))
 
     st.markdown("""
     **Primary sources**
@@ -1192,7 +1224,7 @@ elif page == "Key Findings & Limitations":
     - [SBP Financial Stability Review 2025](https://www.sbp.org.pk/FSR/2025/Complete%20FSR%202025.pdf)
     """)
 
-    st.subheader("Member 3 Findings Worksheet")
+    st.subheader("Key Analysis Findings")
 
     show_table(findings)
 
@@ -1211,8 +1243,8 @@ elif page == "Data Explorer":
     )
 
     workbooks = {
-        "Member 2 – Data Preparation": m2,
-        "Member 3 – Data Analysis": m3
+        "Source Data Workbook": source_data,
+        "Analysis Results Workbook": analysis_data
     }
 
     selected_book = st.selectbox(
